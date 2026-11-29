@@ -2,9 +2,11 @@
  'use strict';
  const catalog=[{id:'companion_rira',asset:'rira',name:'縭'},{id:'companion_kabuki',asset:'kabuki',name:'蕪'},{id:'companion_momo',asset:'momo',name:'桃'}];
  /* v554 進度條（D 11/18：老闆不知道還差多少、之前的單有沒有算進去）：主機 /v1/voice/rewards 本來就回傳每位冒險者累積的秒數（frames[].seconds）
-    與門檻（requiredSeconds，36000＝10 小時），以前只拿來判斷有沒有解鎖。現在卡片與頭像框視窗都顯示「已累積 X／10 小時、還差 Y」。 */
+    與門檻（requiredSeconds，36000＝10 小時），以前只拿來判斷有沒有解鎖。現在卡片與頭像框視窗都顯示「已累積 X／10 小時、還差 Y」。
+    v574（D 11/29「排版好怪 不要分行」）：電腦版卡片裡這一塊只有 94px 寬（旁邊是按鈕），「0 分鐘」和「／10 小時」各自折成兩行、還把卡片撐破。
+    改成一行連著寫、靠左、不准折行：滿一小時寫「1.5／10 小時」（跟頭像框視窗同一種寫法），不到一小時寫「30 分鐘／10 小時」；下面那行小字也不准折行。 */
  const REQ=36000;
- const fmtGot=s=>s<3600?Math.floor(s/60)+' 分鐘':(Math.floor(s/360)/10)+' 小時';
+ const fmtGot=s=>s<3600?Math.floor(s/60)+' 分鐘':String(Math.floor(s/360)/10);
  const fmtLeft=s=>s<3600?Math.max(1,Math.ceil(s/60))+' 分鐘':(Math.ceil(s/360)/10)+' 小時';
  function states(rewards,key){
   const loaded=!!key&&rewards?.key===key&&Array.isArray(rewards.frames);
@@ -26,12 +28,14 @@
  function injectCss(){
   if(typeof document==='undefined'||document.getElementById('companionAchCss'))return;
   const st=document.createElement('style');st.id='companionAchCss';
-  st.textContent='html body .companion-ach-prog{margin:8px auto 0;max-width:210px;text-align:left}'
-   +'html body .companion-ach-prog .cap-row{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:11.5px;color:#6E68A8}'
+  st.textContent='html body .companion-ach-prog{display:flow-root;margin:8px auto 0;max-width:210px;text-align:left}'   // flow-root：手機版圖片是浮動的，整塊要一起待在圖片右邊（不然小字會掉到圖片底下）
+   +'html body .companion-ach-card .cap-nb{white-space:nowrap}'
+   +'html body .companion-ach-prog .cap-row{display:flex;align-items:baseline;justify-content:flex-start;white-space:nowrap;font-size:11.5px;color:#6E68A8}'
+   +'html body .companion-ach-prog .cap-row>*{flex:none}'
    +'html body .companion-ach-prog .cap-row b{font-size:13px;color:#1C2156;font-weight:900}'
    +'html body .companion-ach-prog .cap-bar,html body .fpg2{position:relative;height:9px;margin-top:4px;border:2px solid #1C2156;border-radius:999px;background:#fff;overflow:hidden}'
    +'html body .companion-ach-prog .cap-bar i,html body .fpg2 i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,#FF8DB5,#C08CFF 60%,#6FD0F5)}'
-   +'html body .companion-ach-prog small{display:block;margin-top:4px;font-size:10.5px;color:#8E7AB0}'
+   +'html body .companion-ach-prog small{display:block;margin-top:4px;font-size:10.5px;color:#8E7AB0;white-space:nowrap}'
    +'html body .companion-ach-card.is-unlocked .companion-ach-prog small{color:#547c58;font-weight:700}'
    +'html body .fpg2{height:6px;border-width:1.5px;margin:3px 10px 6px}';
   document.head.appendChild(st);
@@ -40,7 +44,7 @@
   const box=document.createElement('div');box.className='companion-ach-prog';
   const hrs=Math.round(c.need/3600);
   const row=document.createElement('div');row.className='cap-row';
-  const got=document.createElement('b');got.textContent=c.loaded?(c.unlocked?hrs+' 小時':fmtGot(c.seconds)):'—';
+  const got=document.createElement('b');got.textContent=c.loaded?(c.unlocked?String(hrs):fmtGot(c.seconds)):'—';
   const of=document.createElement('span');of.textContent='／'+hrs+' 小時';row.append(got,of);
   const bar=document.createElement('div');bar.className='cap-bar';
   const fill=document.createElement('i');fill.style.width=(c.loaded?c.pct:0).toFixed(1)+'%';bar.append(fill);
@@ -62,7 +66,7 @@
    const doll=document.createElement('img');doll.src='img/companions-v352/'+c.asset+'-staff.gif';doll.alt=c.name+'的小娃娃';doll.className='companion-ach-doll';
    const frame=document.createElement('img');frame.src='img/frames/companions/'+c.id+'.webp';frame.alt=c.name+'角色頭像框獎勵';frame.className='companion-ach-frame';art.append(doll,frame);
    const title=document.createElement('h3');title.textContent='與'+c.name+'的十小時';
-   const description=document.createElement('p');description.textContent='專屬獎勵 · '+c.name+'角色頭像框';
+   const description=document.createElement('p');const prize=document.createElement('span');prize.className='cap-nb';prize.textContent=c.name+'角色頭像框';description.append('專屬獎勵 · ',prize);   // 手機版一行放不下時在「·」後面換行，不把「X角色頭像框」拆開
    // v555 拿掉箭頭（D：擠到第二行很怪）
    const button=document.createElement('button');button.type='button';button.textContent=c.unlocked?'前往使用頭像框':'查看獎勵頭像框';button.onclick=()=>root.__openFrames?.();
    card.append(art,title,description,progEl(c),button);grid.append(card);
