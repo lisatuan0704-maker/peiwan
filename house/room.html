@@ -347,7 +347,8 @@ function save(){try{localStorage.setItem(layKey(),JSON.stringify(items.map(({_pt
 // ---- 佔用格 ----
 function cells(it){if(isDeco(it)){const d=DEF[it.t],out=[];for(let a=Math.floor(it.i);a<Math.ceil(it.i+d.di);a++)for(let b=Math.floor(it.j);b<Math.ceil(it.j+d.dj);b++)out.push([a,b]);return out;}
   const [di,dj]=dims(it),out=[];for(let a=0;a<di;a++)for(let b=0;b<dj;b++)out.push([it.i+a,it.j+b]);return out;}
-function blocked(except,walk){const B=new Set();for(const it of items){if(it===except||it.host||(walk&&DEF[it.t].walk)||!(DEF[it.t].kind==='floor'||isDeco(it))||DEF[it.t].flat)continue;   // 地板上的小物也擋路
+function blocked(except,walk){const B=new Set();for(const it of items){if(it===except||it.host||!(DEF[it.t].kind==='floor'||isDeco(it))||DEF[it.t].flat)continue;   // 地板上的小物也擋路
+  if(walk&&DEF[it.t].walk){walkSideBlock(it,B);continue;}   // 可以走上去的家具不擋路（v575：半格擺放時側邊多壓到的那一排要擋）
   for(const [a,b] of cells(it))B.add(a+','+b);}if(walk)waterBlock(B);return B;}   // v562c 河的水面格子走不過去（找路、搖桿）
 function validFloor(it){const d=DEF[it.t];for(const [a,b] of cells(it)){if(a<0||b<0||a>=N||b>=N)return false;}
   if(d.flat){for(const o of items){if(o!==it&&o.t===it.t&&overlap(o,it))return false;}return true;}
@@ -361,9 +362,16 @@ function walkH(i,j){const it=walkItemAt(i,j);if(!it)return 0;const W=DEF[it.t].w
 //   DEF.walk.in＝[橫向內縮, 沿著走的方向內縮]（格）→ 家具自己的站位格：n 格平均分佈在「離邊 e 格」以內（涼亭 4 格＝1、1.67、2.33、3，都在欄杆裡），
 //   點地板、選格框、走路路線、朋友的路線都換成這組站位；小人不會貼著欄杆、柱子站（貼邊就會跟欄杆、外面的家具疊在一起）
 function walkIn(it){const W=DEF[it.t].walk,e=W&&W.in;if(!e)return null;return (it.dir|0)%2===0?[e[0],e[1]]:[e[1],e[0]];}   // [i 軸, j 軸]
-const wAx=(n,e,k)=>n<2||!e?k+.5:e+k*(n-2*e)/(n-1),wAxInv=(n,e,v)=>n<2||!e?Math.floor(v):Math.max(0,Math.min(n-1,Math.round((v-e)*(n-1)/(n-2*e))));
-function walkSpot(i,j){const it=walkItemAt(i+.5,j+.5),E=it&&walkIn(it);if(!E)return [i+.5,j+.5];const [di,dj]=dims(it);return [it.i+wAx(di,E[0],i-it.i),it.j+wAx(dj,E[1],j-it.j)];}
-function walkCell(i,j){const it=walkItemAt(i,j),E=it&&walkIn(it);if(!E)return [Math.floor(i),Math.floor(j)];const [di,dj]=dims(it);return [it.i+wAxInv(di,E[0],i-it.i),it.j+wAxInv(dj,E[1],j-it.j)];}
+const wAx=(n,e,k)=>n<2||!e?k+.5:e+k*(n-2*e)/(n-1),wAxInv=(n,e,v)=>Math.max(0,Math.min(n-1,n<2||!e?Math.floor(v):Math.round((v-e)*(n-1)/(n-2*e))));
+// v575（D 11/29「上橋後就走不下來了」）：家具可以擺在半格（v536），橋自己的格子就跟地板的格子差半格。
+//   以前 walkCell 回「it.i＋第幾格」，橋在半格時變成 8.5 這種不是整數的格子 → 找路從那裡出發永遠對不到地板的整數格 → 上得去、下不來。
+//   現在分清楚兩種格子：找路一律用地板的整數格——「格子中心落在橋上」的那幾格算橋的格子（wC0＝其中第一格，整數擺放時＝it.i）；
+//   站位照橋自己的格子（it.i＋…）。walkSpot（整數格→站位）、walkCell（位置→整數格）互相換，walkCell 一定回整數。
+const wC0=v=>Math.ceil(v-.5-1e-6);
+function walkSpot(i,j){const it=walkItemAt(i+.5,j+.5);if(!it)return [i+.5,j+.5];const E=walkIn(it)||[0,0],[di,dj]=dims(it);return [it.i+wAx(di,E[0],i-wC0(it.i)),it.j+wAx(dj,E[1],j-wC0(it.j))];}
+function walkCell(i,j){const it=walkItemAt(i,j);if(!it)return [Math.floor(i),Math.floor(j)];const E=walkIn(it)||[0,0],[di,dj]=dims(it);return [wC0(it.i)+wAxInv(di,E[0],i-it.i),wC0(it.j)+wAxInv(dj,E[1],j-it.j)];}
+//   半格擺放時，橋的側邊會多壓到一排地板格（格子中心不在橋上、不是橋的格子）：那一排擋起來，小人不會站進欄杆裡；橋頭那一端多壓到的是上下橋的路，不擋
+function walkSideBlock(it,B){const [di,dj]=dims(it),aj=(it.dir|0)%2===0,c0=wC0(aj?it.i:it.j),n=aj?di:dj;for(const [a,b] of cells(it)){const k=(aj?a:b)-c0;if(k<0||k>=n)B.add(a+','+b);}}
 function walkStepOK(i,j,a,b){const w1=walkItemAt(i+.5,j+.5),w2=walkItemAt(a+.5,b+.5);if(w1===w2)return true;const w=w1||w2;return (w.dir|0)%2===0?i===a:j===b;}
 // v562c 站上去／走進去的家具（拱橋、涼亭）：用深度圖決定哪些點畫在小人前面（取代 v562b 手標的前側遮罩）
 //   DEF.walk.dm＝[iso, isor] 深度圖：R＝128＋n×50（n＝往鏡頭方向離家具中心多遠，單位＝模型）、G＝z×80（高度）
@@ -411,7 +419,8 @@ function waterMask(it){const w=DEF[it.t]?.water;if(!w)return null;const key=sprK
     Object.assign(c,{cv,w:m.width,h:m.height,pts,D,ready:true});};
   const cp=DEF[it.t].waterc?riverCap(it):'',ws=cp&&DEF[it.t].waterc[cp]?DEF[it.t].waterc[cp]:w;m.src=ws[(it.dir||0)%ws.length];return null;}
 function rivers(){return items.filter(o=>o!==held?.it&&DEF[o.t]?.water);}
-function waterCellsOf(it){const out=[],aj=(it.dir|0)%2===0;for(let u=0;u<4;u++)for(let v=1;v<3;v++)out.push(aj?[it.i+v,it.j+u]:[it.i+u,it.j+v]);return out;}
+function waterCellsOf(it){const out=[],aj=(it.dir|0)%2===0,i0=it.i+(aj?1:0),i1=it.i+(aj?3:4),j0=it.j+(aj?0:1),j1=it.j+(aj?4:3);   // v575 水面碰到的地板格（半格擺放時原本算出 9.5 這種格子，水面等於不擋路）
+  for(let a=Math.floor(i0+1e-6);a<Math.ceil(i1-1e-6);a++)for(let b=Math.floor(j0+1e-6);b<Math.ceil(j1-1e-6);b++)out.push([a,b]);return out;}
 function waterBlock(B){for(const it of rivers())for(const [a,b] of waterCellsOf(it))if(!walkItemAt(a+.5,b+.5))B.add(a+','+b);return B;}
 const wHash=n=>{n=(n^61)^(n>>>16);n=Math.imul(n,9);n^=n>>>4;n=Math.imul(n,0x27d4eb2d);return (n^(n>>>15))>>>0;};
 function wLocal(r,lx){return r.flip?r.x+r.w-1-lx:r.x+lx;}
@@ -1967,11 +1976,11 @@ function draw(now,dt){
   drawWater(now);   // v562c 河：倒影、錦鯉、波光（在其他家具底下）
   if(!isNight())drawBeamFloor(now);
   for(const P of projLayers())if(P.kind!=='rays')drawProj(g,now,P,P.a??0);   // 主題投影光紋（地板那層清楚的像素紋，在家具底下）
-  if(mode==='walk'&&hover&&!held&&walkH(hover[0]+.5,hover[1]+.5)<.02){const p=iso(hover[0],hover[1]);g.fillStyle='rgba(255,240,230,.22)';diamond(p.x,p.y);g.fill();g.strokeStyle='rgba(255,244,236,.9)';g.lineWidth=1;g.stroke();}
+  if(mode==='walk'&&hover&&!held&&walkH(...walkSpot(hover[0],hover[1]))<.02){const p=iso(hover[0],hover[1]);g.fillStyle='rgba(255,240,230,.22)';diamond(p.x,p.y);g.fill();g.strokeStyle='rgba(255,244,236,.9)';g.lineWidth=1;g.stroke();}
   if(held&&DEF[held.it.t].kind==='floor')tint(held.it);
   const solid=solidList();   // 凸出牆面的燈、地板小物也一起排前後
   for(const o of withDecos(order([...solid,'me']))){if(o==='me')drawMe(dt);else{drawItem(o,now);litItem(o);}}
-  if(mode==='walk'&&hover&&!held){const h=walkH(hover[0]+.5,hover[1]+.5);if(h>=.02){const wi=walkItemAt(hover[0]+.5,hover[1]+.5),E=wi&&walkIn(wi);g.save();g.translate(0,-h*Z2PX);g.fillStyle='rgba(255,240,230,.3)';if(E){const [di,dj]=dims(wi),[si,sj]=walkSpot(hover[0],hover[1]),hi=(di<2||!E[0]?1:(di-2*E[0])/(di-1))/2,hj=(dj<2||!E[1]?1:(dj-2*E[1])/(dj-1))/2;g.beginPath();[iso(si-hi,sj-hj),iso(si+hi,sj-hj),iso(si+hi,sj+hj),iso(si-hi,sj+hj)].forEach((q,k)=>k?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y));g.closePath();}else{const p=iso(hover[0],hover[1]);diamond(p.x,p.y);}g.fill();g.strokeStyle='rgba(255,244,236,.95)';g.lineWidth=1;g.stroke();g.restore();}}   // 橋面上的格子：框畫在橋面高度（畫在家具之後才看得到）   // litItem：站在光池裡的家具再亮一點
+  if(mode==='walk'&&hover&&!held){const h=walkH(...walkSpot(hover[0],hover[1]));if(h>=.02){const wi=walkItemAt(hover[0]+.5,hover[1]+.5),E=wi&&walkIn(wi);g.save();g.translate(0,-h*Z2PX);g.fillStyle='rgba(255,240,230,.3)';if(E){const [di,dj]=dims(wi),[si,sj]=walkSpot(hover[0],hover[1]),hi=(di<2||!E[0]?1:(di-2*E[0])/(di-1))/2,hj=(dj<2||!E[1]?1:(dj-2*E[1])/(dj-1))/2;g.beginPath();[iso(si-hi,sj-hj),iso(si+hi,sj-hj),iso(si+hi,sj+hj),iso(si-hi,sj+hj)].forEach((q,k)=>k?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y));g.closePath();}else{const p=iso(hover[0],hover[1]);diamond(p.x,p.y);}g.fill();g.strokeStyle='rgba(255,244,236,.95)';g.lineWidth=1;g.stroke();g.restore();}}   // 橋面上的格子：框畫在橋面高度（畫在家具之後才看得到）   // litItem：站在光池裡的家具再亮一點
   if(held){const r=rectOf(held.it),lift=DEF[held.it.t].kind==='floor'?4+Math.sin(now/220):0;r.y-=Math.round(lift);
     if(isDeco(held.it))decoTint(held.it);
     outline(r,held.ok?'#8fe08a':'#ff7a8c',.75+.25*Math.sin(now/160));blit(r,.92);
@@ -2178,8 +2187,8 @@ function toTile(p){const dx=p.x-O.x,dy=p.y-O.y;return [(dy/TH+dx/TW)/2,(dy/TH-dx
 //   有點到就選那一格（最靠前的），沒有才照地面換算（原本點橋面會選到橋後面、被橋擋住的地板）
 function walkTile(p){let best=null,bd=-1e9;
   for(const it of items){const d=DEF[it.t];if(!d||!d.walk||it.host||it===held?.it)continue;const [di,dj]=dims(it);
-    for(let a=Math.floor(it.i);a<Math.ceil(it.i+di);a++)for(let b=Math.floor(it.j);b<Math.ceil(it.j+dj);b++){if(walkItemAt(a+.5,b+.5)!==it)continue;const h=walkH(a+.5,b+.5);if(h<.02)continue;
-      const [fi,fj]=toTile({x:p.x,y:p.y+h*Z2PX});if(Math.floor(fi)===a&&Math.floor(fj)===b&&a+b>bd){bd=a+b;best=walkIn(it)?walkCell(fi,fj):[a,b];}}}   // 有站位格的家具：挑離滑鼠最近的站位
+    for(let a=0;a<di;a++)for(let b=0;b<dj;b++){const h=walkH(it.i+a+.5,it.j+b+.5);if(h<.02)continue;   // v575 照橋自己的格子一格一格對（半格擺放時跟地板格子差半格）
+      const [fi,fj]=toTile({x:p.x,y:p.y+h*Z2PX}),dp=it.i+a+it.j+b;if(Math.floor(fi-it.i)===a&&Math.floor(fj-it.j)===b&&dp>bd){bd=dp;best=walkCell(fi,fj);}}}   // 挑離滑鼠最近的站位（回傳地板的整數格）
   return best||toTile(p).map(Math.floor);}
 function pick(p){ // 由前往後點選像素（不透明處才算點到）
   const floor=withDecos(order(solidList())).reverse();   // 桌上小物排在宿主後面 → 反過來就先點到小物
