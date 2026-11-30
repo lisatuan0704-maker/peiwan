@@ -22,7 +22,7 @@ const KEY=()=>typeof myKey!=='undefined'?myKey:null;
 const DB=()=>typeof db!=='undefined'?db:null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const say=m=>{try{toast(m);}catch(_){}};
-const VER='575';
+const VER='576';
 const SIZE_NAME={S:'小件',M:'中件',L:'大件'},TIER_NAME={1:'簡單',2:'標準',3:'精緻'};
 const S={fx:null,fxHost:{},fxOpen:false,fxTry:null,fxT:0,fxRemote:false,on:false,frame:null,cat:null,byKey:{},inv:{},layout:null,subs:[],mode:'walk',saveT:0,buying:false,shopSet:'酒館日常',shopKind:'all',bagKind:'all',bagQ:'',bagOpen:false,newShown:new Map(),hold:false,fr:false,fold:false,foldDy:0,thumbs:{},sign:null,key:null,
   vis:'public',visit:null,joining:false,seen:new Set(),panel:false,visitors:{},friends:null,
@@ -42,7 +42,7 @@ const r2=v=>Math.round(v*100)/100;
 // ---------- 資料 ----------
 // v510 壁紙／地板（D 11/08：小屋右下多一個「商城」，專門賣之後每個系列的壁紙跟地板；買了可以選要貼哪幾面牆、哪幾格地板，不用全換）
 // 商品：shopConfig house:wall_<系列>／house:floor_<系列>（貓貓幣，跟家具同一條購買路、進 houseInv）；擺法存 house/<key>/paint {f:{'i_j':系列},w:{'L3':系列}}，拜訪快照 houseView 也帶著
-const PAINTS=[{t:'forest',name:'森林精靈小屋'},{t:'mermaid',name:'海底人魚屋'},{t:'cn',name:'中華小惡魔'}],PAINT_BY={};
+const PAINTS=[{t:'forest',name:'森林精靈小屋'},{t:'mermaid',name:'海底人魚屋'},{t:'cn',name:'中華小惡魔',v:576}],PAINT_BY={};   // v：縮圖換過要帶新版本號（v576 中華地板拿掉反光）
 for(const p of PAINTS){PAINT_BY['wall_'+p.t]={k:'wall_'+p.t,name:p.name+'・壁紙',label:'小屋壁紙',paint:{kind:'w',theme:p.t}};PAINT_BY['floor_'+p.t]={k:'floor_'+p.t,name:p.name+'・地板',label:'小屋地板',paint:{kind:'f',theme:p.t}};}
 const hasPaint=p=>!!p&&(Object.keys(p.f||{}).length>0||Object.keys(p.w||{}).length>0);
 const itemOf=k=>S.byKey[k]||PAINT_BY[k];
@@ -404,7 +404,7 @@ function renderMall(host){
   +'<div class="tt-hs-wallet">'+TTCat.coin(22,'c')+'<b data-cat-pop>'+TTCat.fmt(window.__cat||0)+'</b>'+(TTCat.EXCHANGE_ON?'<button type="button" class="tt-hs-ex">用金幣兌換</button>':'<small>每日任務每天送 '+TTCat.DAILY+'</small>')+'</div></div>'
   +PAINTS.map((p,si)=>'<section class="tt-pm-set"><h3><span>'+String(si+1).padStart(2,'0')+'</span>'+esc(p.name)+'</h3><div class="tt-pm-row">'
    +[['wall_','壁紙','_wall'],['floor_','地板','_floor']].map(([pre,word,img])=>{const k=pre+p.t,pr=priceOf(k),own=owned(k)>0;
-    return '<article class="tt-hs-card tt-pm-card"><div class="tt-pm-pic"><img alt="" src="house/paint/'+p.t+img+'.png"></div><h4>'+esc(p.name)+'・'+word+'</h4>'
+    return '<article class="tt-hs-card tt-pm-card"><div class="tt-pm-pic"><img alt="" src="house/paint/'+p.t+img+'.png'+(p.v?'?v='+p.v:'')+'"></div><h4>'+esc(p.name)+'・'+word+'</h4>'
      +(own?'<button type="button" class="tt-hs-buy own" data-puse="'+k+'"><span class="lbl">已擁有・去貼</span></button>'
       :pr?'<button type="button" class="tt-hs-buy" data-pbuy="'+k+'">'+TTCat.tag(TTCat.price(pr),16)+'<span class="lbl">購買</span></button>'
       :'<p class="tt-hs-gift">準備中</p>')+'</article>';}).join('')+'</div></section>').join('');}

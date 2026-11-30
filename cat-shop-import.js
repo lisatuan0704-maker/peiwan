@@ -9,7 +9,7 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 const box=document.createElement('section');box.className='card';
-box.innerHTML='<h2>貓貓幣商品上架</h2><p>日常系列 17 件（髮型 300／眼睛 200／上衣 150／下衣 150／套裝 300 貓貓幣）、小屋第一批家具 78 件（小件 100～200、中件 150～300、大件 300～500 貓貓幣；入住禮 4 件免費，不用上架），小屋擴建兩級（18×18 3,000、22×22 6,000 貓貓幣），以及小屋商城的壁紙／地板（森林精靈小屋、海底人魚屋，各 500 貓貓幣）。只新增還沒有的商品，已有的不覆寫；上架前會先下載一份商城備份。</p>'
+box.innerHTML='<h2>貓貓幣商品上架</h2><p>日常系列 17 件（髮型 300／眼睛 200／上衣 150／下衣 150／套裝 300 貓貓幣）、小屋第一批家具 78 件（小件 100～200、中件 150～300、大件 300～500 貓貓幣；入住禮 4 件免費，不用上架），小屋擴建兩級（18×18 3,000、22×22 6,000 貓貓幣），以及小屋商城的壁紙／地板（森林精靈小屋、海底人魚屋、中華小惡魔，各 500 貓貓幣）。只新增還沒有的商品，已有的不覆寫；上架前會先下載一份商城備份。</p>'
  +'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="catShopPublish">上架貓貓幣商品</button><span id="catShopStatus" style="font-size:13px"></span></div>';
 document.getElementById('pgMain').append(box);
 async function wanted(){
