@@ -1,5 +1,18 @@
 # 小小酒館修改紀錄
 
+## 2026/12/02 v577 小屋：海洋套／森林套家具升級成跟中華同等級的 2 倍柔和抖色（Claude）
+- D：「現在這一套（中華）的畫質明顯跟之前森林套／海洋套差很多」「把海洋套／森林套優化成跟現在中華風的品質差不多的樣子」。
+- 做法＝中華的「2 倍柔和抖色」（同一套上色，只是不縮回 1 倍），但用各套自己的色盤（海洋 PALX=mermaid、森林 PALX=forest；已重跑一件確認跟原本 1 倍逐像素一樣）：
+  tt-room-kit/bed/**tone4_hd2s.sh**（新，tone4_hd2.sh 的版本：不跑 mini.py、掛牆件只算正面）→ bed/props/<H>_t4x2/{view}_pixel7.png（74 件，8 件平行約 10 分鐘）。
+  ⚠ 中華圖集用的是 mini.py 的 iso_mini.png（outline.bold 1px、SAT 1.0）；mini.py 的材質色是照中華寫的，套到海洋／森林會洗成奶油白 → 這兩套用 pixel7＋bold 1px、SAT 1.12（跟它們原本 1 倍一樣）。
+- 小屋：tt-room-kit/house-lobby/**sf2x_sync.py**（新，可重跑）：SPR 的 vl_／vp_ 換成 k=2（w/h/ax/ay＝圖的一半，算法同 room/pack.py 2 倍分支），圖集 **house/sea2.webp**、**house/forest2.webp**（WebP 無損）；
+  其他還在 atl.png 的 263 張重新打包成 **house/atl2.png**（逐格比對像素一樣；新檔名＝不會跟快取的舊 atl.png 對錯位置，atlas() 的 ?v 是全部圖集共用的，不必動）。atl.png、atl_v535.png 留著給還沒重新整理的舊頁面。
+  泡泡管（vl_bubbletube）維持 1 倍：房間畫的是「擦掉方塊氣泡」的特製 1 倍圖（LFXCI）。
+- room.html lfxGlass／lfxGlassAt 支援 2 倍圖（Q＝圖寬／世界寬；燈效座標照舊是世界像素；2 倍的幾直行併成一行，畫光不會疊兩次）→ 水族箱、螢火蟲罐架、樹枝燈柱、螢火蟲壁燈照新圖找玻璃。
+- 驗證（C:\tinytavern\_測試頁_小屋與對帳\_bagtest.html 複製到工作目錄，假資料庫，launch.json「sf2x-bagtest」埠 18796）：132 張海洋森林圖＋263 張 atl2 全部載得到、大小對；
+  白天／晚上前後對照（tt-room-kit/bed/_sf2x_check/cmp_*.png、night_lfx_all.png）、燈效逐件、佈置清單縮圖；沒有頁面錯誤。扭蛋頁縮圖／3D 沒動。
+- 版本：verTag v577、ver.json 577、lobby-view 577、house.js VER 577（room.html?v=577）、lobby 載入 house.js?v=577。
+
 ## 2026/12/01 v576 小屋：家具接地陰影（照家具外形）＋中華小惡魔壁紙／地板開賣準備（Claude；等 D 本機預覽說「上」）
 - **接地陰影**（D 11/29 看試做對照圖「陰影有些跟家具外型不像」→ 改版後 12/01「可以，做進小屋」）：
   上一版試做是照「佔的方格」畫方塊影（圓桌拿到方影、燈架兩根柱子中間整片黑）→ 改成**照家具圖本身的輪廓壓扁落到地板上**。
