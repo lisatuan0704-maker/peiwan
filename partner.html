@@ -440,7 +440,7 @@ button:not(:disabled):active{scale:.94}
     <h1>🕯️ Tiny Tavern・角色手札</h1>
     <p>TINY TAVERN · PARTNER</p>
   </header>
-  <div id="verTag" style="position:fixed;left:8px;bottom:6px;z-index:60;font-size:10px;color:var(--ink-soft);opacity:.6">v426</div>
+  <div id="verTag" style="position:fixed;left:8px;bottom:6px;z-index:60;font-size:10px;color:var(--ink-soft);opacity:.6">v427</div>
 
   <div id="pgLogin">
     <div class="card lgCard">
@@ -645,11 +645,21 @@ function syncDutyUI(){
 /* v510 D：「他們要開著頁面並勾選上班才上班，頁面一關掉就是離線」（冒險者失蹤時大廳還顯示待接單，老闆點了單沒人接）。
    上班＝這個頁面記得 dutyOn；伺服器 onDisconnect 在網頁關掉／斷線時自動寫下班；網頁還開著、只是網路閃斷，重連後自動補回上班；
    上班中每分鐘寫一次 seen（大廳超過 150 秒沒看到 seen 就當離線，連舊版手札、瀏覽器當掉都算）。 */
-let dutyOn=false,dutyHb=0;
+/* 12/02 D：冒險者反映「按了上班，過一陣子自己跳回下班」。原因：網路一閃斷，Firebase 會先在這台把「斷線就下班」那筆套到畫面上，
+   這頁以為是別台按了下班就跟著收工，重新連上也就不補回上班（v510 的補回永遠沒機會跑）。
+   現在下班會寫原因 off：hand＝本人按下班（每台都跟著下班）、drop＝斷線自動寫的、stale＝開頁時清掉上次沒下班留下的。
+   這頁還開著而且勾著上班，看到 drop／stale 就補回上班；同一個分頁重新整理（手機切出去被系統重載也算）30 分鐘內自動接回上班。 */
+let dutyOn=false,dutyHb=0,dutyLink=false;
 const TS=()=>firebase.database.ServerValue.TIMESTAMP;
-function armDuty(){if(!staffRef)return;try{staffRef.onDisconnect().update({on:false,busy:false,updatedAt:TS()}).catch(()=>{});}catch(e){}
-  clearInterval(dutyHb);dutyHb=setInterval(()=>{if(dutyOn&&staffRef)staffRef.update({seen:TS()}).catch(()=>{});},60000);}
-function disarmDuty(){clearInterval(dutyHb);dutyHb=0;if(staffRef)try{staffRef.onDisconnect().cancel().catch(()=>{});}catch(e){}}
+const DUTY_SS='tt_pt_duty',DUTY_RESUME=30*60000;
+function dutyMark(on){try{if(on)sessionStorage.setItem(DUTY_SS,JSON.stringify({cid,t:Date.now()}));else sessionStorage.removeItem(DUTY_SS);}catch(e){}}
+function dutyBeat(){if(dutyOn&&staffRef){staffRef.update({seen:TS()}).catch(()=>{});dutyMark(true);}}
+function armDuty(){if(!staffRef)return;try{staffRef.onDisconnect().update({on:false,busy:false,off:'drop',updatedAt:TS()}).catch(()=>{});}catch(e){}
+  clearInterval(dutyHb);dutyHb=setInterval(dutyBeat,60000);dutyMark(true);}
+function disarmDuty(){clearInterval(dutyHb);dutyHb=0;dutyMark(false);if(staffRef)try{staffRef.onDisconnect().cancel().catch(()=>{});}catch(e){}}
+function dutyReassert(){if(!dutyOn||!staffRef)return;armDuty();staffRef.update({on:true,off:null,seen:TS(),updatedAt:TS()}).catch(()=>{});}
+/* 手機切回來、電腦分頁切回前景：馬上補一次 seen，大廳不用等下一分鐘才亮燈 */
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')dutyBeat();});
 function punch(on){
   if(!staffRef||!me) return;
   const prev=!on;
@@ -657,12 +667,12 @@ function punch(on){
     ptNotify('打卡沒有成功','網路好像不太穩,請再按一次'); };
   if(on){
     dutyOn=true;armDuty();
-    staffRef.update({on:true, name:me.name||'店員', busy:false, seen:TS(), updatedAt:TS()})
+    staffRef.update({on:true, off:null, name:me.name||'店員', busy:false, seen:TS(), updatedAt:TS()})
       .catch(()=>{dutyOn=false;disarmDuty();rollback();});
     punchTxt.textContent='上班中 🏮';
   }else{
     dutyOn=false;disarmDuty();
-    staffRef.update({on:false, busy:false, updatedAt:firebase.database.ServerValue.TIMESTAMP})
+    staffRef.update({on:false, busy:false, off:'hand', updatedAt:firebase.database.ServerValue.TIMESTAMP})
       .catch(rollback);
     punchTxt.textContent='下班中';
   }
@@ -693,17 +703,29 @@ function boot(){
   booted=true;
   /* v510 網路閃斷重連：頁面還開著而且勾著上班 → 重新登記斷線下班、補寫上班（伺服器那邊可能已經因為斷線寫了下班） */
   db.ref('.info/serverTimeOffset').on('value',o=>{window.__ptOff=+o.val()||0;});
-  db.ref('.info/connected').on('value',c=>{if(c.val()===true&&dutyOn&&staffRef){armDuty();staffRef.update({on:true,seen:TS(),updatedAt:TS()}).catch(()=>{});}});
+  db.ref('.info/connected').on('value',c=>{dutyLink=c.val()===true;if(dutyLink)dutyReassert();});
   pgLogin.style.display="none"; pgMain.style.display="block";renderPartnerArt(cid);
   staffRef = db.ref(ROOT+"/staffStatus/"+cid);
+  /* 12/02：這個分頁重新整理前是上班中（最後心跳 30 分鐘內）→ 第一次讀到狀態就自動接回上班，除非之後本人在別台按了下班 */
+  let resume=null;try{resume=JSON.parse(sessionStorage.getItem(DUTY_SS)||'null');}catch(e){}
+  if(resume&&resume.cid!==cid)resume=null;
   staffRef.on("value",s=>{
-    const st=s.val();
-    /* v510：資料庫說上班、但這個頁面沒按過上班——
-       另一台還開著（seen 很新）就一起接手回報；上次沒正常下班留下來的（seen 太舊或沒有）就收成下班 */
-    if(st&&st.on&&!dutyOn){if(+st.seen>0&&Date.now()+(window.__ptOff||0)-st.seen<150000){dutyOn=true;armDuty();}else{staffRef.update({on:false,busy:false,updatedAt:TS()}).catch(()=>{});}}
-    else if(!(st&&st.on)&&dutyOn){dutyOn=false;disarmDuty();}
-    punchChk.checked=!!(st&&st.on);
-    punchTxt.textContent=punchChk.checked?'上班中 🏮':'下班中';
+    const st=s.val()||{};let resumed=false,expired=false;
+    if(resume&&!dutyOn){const r=resume;resume=null;
+      const handOff=!st.on&&st.off==='hand'&&+st.updatedAt>r.t+(window.__ptOff||0);
+      if(!handOff&&Date.now()-r.t<DUTY_RESUME){dutyOn=true;resumed=true;dutyReassert();ptNotify('已接回上班','重新整理前是上班中,幫你自動接回 ✦');}
+      else{dutyMark(false);expired=!handOff;}}
+    if(!resumed){
+      /* v510：資料庫說上班、但這個頁面沒按過上班——
+         另一台還開著（seen 很新）就一起接手回報；上次沒正常下班留下來的（seen 太舊或沒有）就收成下班 */
+      if(st.on&&!dutyOn){if(+st.seen>0&&Date.now()+(window.__ptOff||0)-st.seen<150000){dutyOn=true;armDuty();}else{staffRef.update({on:false,busy:false,off:'stale',updatedAt:TS()}).catch(()=>{});}}
+      /* 資料庫變下班、這頁還勾著上班：本人按的下班（或舊版手札寫的）就跟著下班；斷線自動寫的、別頁清掉的就補回上班。
+         沒連線時看到的下班一定是這台自己的斷線寫入（Firebase 會一欄一欄套，先到 on:false、off 還沒到），一樣補回 */
+      else if(!st.on&&dutyOn){if(!dutyLink||st.off==='drop'||st.off==='stale')dutyReassert();else{dutyOn=false;disarmDuty();}}
+    }
+    if(expired&&!dutyOn)ptNotify('已改成下班','離開超過 30 分鐘,要接單請再打開上班開關');
+    punchChk.checked=dutyOn;
+    punchTxt.textContent=dutyOn?'上班中 🏮':'下班中';
     syncDutyUI();
   });
   db.ref(ROOT+"/characters/"+cid).on("value",s=>{
@@ -1281,7 +1303,7 @@ function nextBlockAfter(fromMs,skipCoid){
   return best;
 }
 let _renewReq={}, _cancelReq={};
-const PT_VER='27';   // 角色手札版本 —— 會跟著結果回傳,方便判斷陪玩那台跑的是哪一版
+const PT_VER='28';   // 角色手札版本 —— 會跟著結果回傳,方便判斷陪玩那台跑的是哪一版
 function reqResult(node,coid,ok,why,extra){
   db.ref(ROOT+'/'+node+'/'+coid).update(Object.assign({done:Date.now(), ok:!!ok, why:why||'', ver:PT_VER},extra||{}));
 }
