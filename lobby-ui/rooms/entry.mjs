@@ -70,7 +70,7 @@ async function bootstrap(){
   });
   stopDirectory=watchPublicRooms(database,list=>{availableRooms=list.filter(r=>r.id!=='public-01');picker.update(availableRooms,room)},{now:clock.now,onError:fail});
   const composer=createChatComposer({send:(text,id)=>client.sendMessage(text,id),getRoom:()=>room,notify:text=>window.toast?.(text)});
-  window.TTRoomSession={get active(){return TTRoomWorld.active},offer:p=>publisher?.offer(p),send:(text,input,sticker)=>{void composer.submit(text,input,{sticker:!!sticker});return true}};
+  window.TTRoomSession={get active(){return TTRoomWorld.active},offer:p=>{try{publisher?.offer(p)}catch(e){console.warn('位置沒送出',e)}},send:(text,input,sticker)=>{void composer.submit(text,input,{sticker:!!sticker});return true}};
   login.hidden=true;note.textContent='已連線，可以選擇公共或私人大廳。';return client;
  })().catch(e=>{publisher?.dispose();client?.dispose();clock?.dispose();stopDirectory();client=null;fail(e);throw e}).finally(()=>{bootstrapPending=null});
  return bootstrapPending;
